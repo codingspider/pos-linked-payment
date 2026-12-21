@@ -1,0 +1,14 @@
+{
+    "name": "TransactionHistory",
+    "alias": "transactionhistory",
+    "description": "Field-level history (who created / edited what, and when) for sales, purchases, returns and their payments.",
+    "keywords": [],
+    "active": 1,
+    "order": 0,
+    "providers": [
+        "Modules\\TransactionHistory\\Providers\\TransactionHistoryServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

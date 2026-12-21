@@ -1,0 +1,6 @@
+{
+    "name": "custom/transactionhistory",
+    "description": "Transaction history for Ultimate POS",
+    "extra": {"laravel": {"providers": ["Modules\\TransactionHistory\\Providers\\TransactionHistoryServiceProvider"], "aliases": {}}},
+    "autoload": {"psr-4": {"Modules\\TransactionHistory\\": ""}}
+}

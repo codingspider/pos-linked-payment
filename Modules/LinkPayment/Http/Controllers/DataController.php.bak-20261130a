@@ -1,0 +1,24 @@
+<?php
+
+namespace Modules\LinkPayment\Http\Controllers;
+
+use Illuminate\Routing\Controller;
+use Modules\LinkPayment\Utils\LinkPaymentUtil;
+
+/**
+ * Ultimate POS calls methods on this class through ModuleUtil::getModuleData().
+ */
+class DataController extends Controller
+{
+    /**
+     * Runs inside the sale's DB transaction, on create and on edit.
+     */
+    public function after_sale_saved($data)
+    {
+        if (! empty($data['transaction'])) {
+            (new LinkPaymentUtil())->handleBillSave($data['transaction']);
+        }
+
+        return null;
+    }
+}

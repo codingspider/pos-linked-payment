@@ -1,0 +1,17 @@
+{
+    "name": "custom/linkpayment",
+    "description": "Link Payment to Transactions for Ultimate POS",
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Modules\\LinkPayment\\Providers\\LinkPaymentServiceProvider"
+            ],
+            "aliases": {}
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\LinkPayment\\": ""
+        }
+    }
+}

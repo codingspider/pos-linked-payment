@@ -1,0 +1,621 @@
+{{-- Link Payment to Transactions (Modules/LinkPayment). Injected before </body>. --}}
+@php($L = $config['lang'])
+<style>
+    .lp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 14px;}
+    .lp-bar .lp-summary{font-size:13px;color:#374151}
+    .lp-bar .lp-summary b{font-weight:600}
+    .lp-locked{pointer-events:none;opacity:.75}
+    .lp-locked .select2-selection{background:#eef2f7 !important}
+    #lp_modal .lp-head{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-end;margin-bottom:12px}
+    #lp_modal .lp-head .lp-k{font-size:12px;color:#6b7280;display:block}
+    #lp_modal .lp-head .lp-v{font-size:15px;font-weight:600}
+    #lp_modal .lp-head input{width:130px;text-align:right}
+    #lp_modal .lp-toolbar{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+    #lp_modal .lp-toolbar select{max-width:240px}
+    #lp_modal .lp-toolbar input{max-width:260px}
+    #lp_modal .lp-grid-wrap{max-height:52vh;overflow:auto;border:1px solid #e5e7eb}
+    #lp_modal table{margin:0}
+    #lp_modal thead th{position:sticky;top:0;background:#16a34a;color:#fff;z-index:1;white-space:nowrap}
+    #lp_modal td.num,#lp_modal th.num{text-align:right;white-space:nowrap}
+    #lp_modal .lp-linked{width:130px;text-align:right;margin-left:auto}
+    #lp_modal tr.lp-on{background:#f0fdf4}
+    #lp_modal .lp-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;width:100%}
+    #lp_modal .lp-rem{font-size:15px;text-align:left}
+    #lp_modal .lp-rem.lp-neg .lp-rem-v{color:#dc2626}
+    #lp_modal .lp-note{color:#b45309;font-size:12px;margin-top:6px}
+    #lp_history_modal td.num,#lp_history_modal th.num{text-align:right}
+</style>
+
+@if($config['mode'] !== 'pos_edit')
+<div class="modal fade" id="lp_modal" tabindex="-1" role="dialog" aria-labelledby="lp_modal_title">
+    <div class="modal-dialog modal-lg" role="document" style="width:min(1000px,96vw)">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close lp-cancel" aria-label="{{ $L['close'] }}"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="lp_modal_title">{{ $L['dialog_title'] }}</h4>
+            </div>
+            <div class="modal-body">
+                <div class="lp-head">
+                    <div><span class="lp-k">{{ $L['party'] }}</span><span class="lp-v" id="lp_party"></span></div>
+                    <div><span class="lp-k">{{ $L['total_amount'] }}</span><span class="lp-v" id="lp_total"></span></div>
+                    <div id="lp_paid_wrap">
+                        <label class="lp-k" for="lp_paid">{{ $config['mode'] == 'purchase' ? $L['paid_during_purchase'] : $L['received_during_sale'] }}</label>
+                        <input type="text" class="form-control input-sm" id="lp_paid">
+                    </div>
+                    <div id="lp_incoming_wrap" style="display:none"><span class="lp-k">{{ $L['linked_from_other'] }}</span><span class="lp-v" id="lp_incoming"></span></div>
+                    <div><span class="lp-k">{{ $L['amount_to_link'] }}</span><span class="lp-v" id="lp_amount_to_link"></span></div>
+                    <div style="margin-left:auto">
+                        <button type="button" class="btn btn-primary btn-sm" id="lp_auto" title="{{ $L['auto_link_tooltip'] }}"><i class="fa fa-magic"></i> {{ $L['auto_link'] }}</button>
+                        <button type="button" class="btn btn-default btn-sm" id="lp_reset" title="{{ $L['reset_tooltip'] }}"><i class="fa fa-undo"></i> {{ $L['reset'] }}</button>
+                    </div>
+                </div>
+                <div class="lp-toolbar">
+                    <select class="form-control input-sm" id="lp_type_filter"><option value="">{{ $L['all_transactions'] }}</option></select>
+                    <input type="search" class="form-control input-sm" id="lp_search" placeholder="{{ $L['search'] }}">
+                </div>
+                <div class="lp-grid-wrap">
+                    <table class="table table-bordered table-condensed">
+                        <thead>
+                            <tr>
+                                <th style="width:34px"></th>
+                                <th>{{ $L['date'] }}</th>
+                                <th>{{ $L['type'] }}</th>
+                                <th>{{ $L['ref_no'] }}</th>
+                                <th class="num">{{ $L['amount'] }}</th>
+                                <th class="num">{{ $L['available'] }}</th>
+                                <th class="num">{{ $L['linked_amount'] }}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lp_rows"></tbody>
+                    </table>
+                </div>
+                <div class="lp-note" id="lp_note" style="display:none"></div>
+            </div>
+            <div class="modal-footer">
+                <div class="lp-foot">
+                    <div class="lp-rem" id="lp_rem_wrap">{{ $L['remaining_to_link'] }}: <b class="lp-rem-v" id="lp_remaining"></b></div>
+                    <div>
+                        <button type="button" class="btn btn-default lp-cancel">{{ $L['cancel'] }}</button>
+                        <button type="button" class="btn btn-success" id="lp_done">{{ $L['done'] }}</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="lp_history_modal" tabindex="-1" role="dialog" aria-labelledby="lp_history_title">
+    <div class="modal-dialog" role="document" style="width:min(760px,96vw)">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="{{ $L['close'] }}"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="lp_history_title">{{ $L['payment_history'] }}</h4>
+            </div>
+            <div class="modal-body" id="lp_history_body"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">{{ $L['close'] }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
+<script>
+(function () {
+    if (!window.jQuery) { return; }
+    var $ = window.jQuery;
+    var cfg = @json($config);
+    var L = cfg.lang || {};
+
+    // ---------- money helpers (integer minor units, no float drift) ----------
+    var P = parseInt(window.__currency_precision, 10);
+    if (isNaN(P) || P < 0 || P > 4) { P = 2; }
+    var F = Math.pow(10, P);
+    function toMinor(n) { n = parseFloat(n); return isNaN(n) ? 0 : Math.round(n * F); }
+    function fromMinor(m) { return m / F; }
+    function fmt(m) {
+        return typeof window.__currency_trans_from_en === 'function'
+            ? window.__currency_trans_from_en(fromMinor(m), false)
+            : fromMinor(m).toFixed(P);
+    }
+    function parseText(s) {
+        if (typeof window.__number_uf === 'function') { return window.__number_uf(String(s)); }
+        return parseFloat(String(s).replace(/,/g, '')) || 0;
+    }
+    function readNum($el, pageCurrency) {
+        if (!$el || !$el.length) { return 0; }
+        return typeof window.__read_number === 'function' ? (window.__read_number($el, !!pageCurrency) || 0) : (parseFloat($el.val()) || 0);
+    }
+    function writeNum($el, v) {
+        if (typeof window.__write_number === 'function') { window.__write_number($el, v); } else { $el.val(v); }
+    }
+    function esc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
+    function toast(type, msg) {
+        if (window.toastr && window.toastr[type]) { window.toastr[type](msg); } else { window.alert(msg); }
+    }
+    function sum(obj) { var s = 0; for (var k in obj) { if (obj.hasOwnProperty(k)) { s += obj[k]; } } return s; }
+
+    var isPurchase = cfg.mode === 'purchase';
+    var isPosEdit = cfg.mode === 'pos_edit';
+    var isSellReturn = cfg.mode === 'sell_return';
+    var isReturn = isSellReturn || cfg.mode === 'purchase_return';
+    // the business pays (purchase, sell return) => "paid" wording; the business receives (sale, purchase return) => "received"
+    var paidWord = isPurchase || isSellReturn;
+    var $form, contactSel;
+    if (isPurchase) { $form = $('form#add_purchase_form'); contactSel = '#supplier_id'; }
+    else if (isReturn) { $form = $(isSellReturn ? 'form#sell_return_form' : 'form#purchase_return_form'); contactSel = '#lp_no_contact'; }
+    else if (isPosEdit) { $form = $('form#edit_pos_sell_form'); contactSel = '#customer_id'; }
+    else { $form = cfg.is_edit ? $('form#edit_sell_form') : $('form#add_sell_form'); contactSel = '#customer_id'; }
+
+    // links[targetId] = minor units; this is what gets posted with the bill
+    var state = { links: {}, submitted: false, meta: {}, contactId: cfg.contact_id ? String(cfg.contact_id) : null };
+    $.each(cfg.existing_links || {}, function (id, amt) { state.links[String(id)] = toMinor(amt); });
+    $.each(cfg.outgoing || [], function (i, r) { state.meta[String(r.id)] = r; });
+    var incomingMinor = toMinor(cfg.incoming_total || 0);
+
+    // ---------- hidden fields ----------
+    function writeHidden() {
+        var $box = $form.find('#lp_hidden');
+        if (!$box.length) { $box = $('<div id="lp_hidden" style="display:none"></div>').appendTo($form); }
+        var h = '<input type="hidden" name="link_payment[enabled]" value="1">';
+        if (cfg.transaction_id) { h += '<input type="hidden" name="link_payment[transaction_id]" value="' + esc(cfg.transaction_id) + '">'; }
+        if (state.submitted) {
+            h += '<input type="hidden" name="link_payment[submitted]" value="1">';
+            var i = 0;
+            $.each(state.links, function (id, m) {
+                if (m <= 0) { return; }
+                h += '<input type="hidden" name="link_payment[links][' + i + '][target_id]" value="' + esc(id) + '">';
+                h += '<input type="hidden" name="link_payment[links][' + i + '][amount]" value="' + fromMinor(m).toFixed(P) + '">';
+                i++;
+            });
+        }
+        $box.html(h);
+    }
+
+    // ---------- keep link payment rows out of editable payment lists (sell edit / POS edit) ----------
+    // Payments the party made through Payment In / Out and applied to this sale: they stay in the sale
+    // (the form keeps posting them unchanged) but are not shown in the payment section.
+    function hidePartyPaymentRows() {
+        var ids = $.map(cfg.party_child_ids || [], function (v) { return String(v); });
+        if (!ids.length) { return; }
+        $form.find('input[name$="[payment_id]"]').each(function () {
+            if ($.inArray(String($(this).val()), ids) === -1) { return; }
+            var m = this.name.match(/^payment\[([^\]]+)\]\[payment_id\]$/);
+            if (!m) { return; }
+            var $amt = $form.find('input[name="payment[' + m[1] + '][amount]"]');
+            if (!$amt.length) { return; }
+            $amt.addClass('lp-party-hidden').removeClass('payment-amount');
+            $amt.closest('.payment_row').hide();
+        });
+        if (typeof window.calculate_balance_due === 'function') { try { window.calculate_balance_due(); } catch (e) {} }
+    }
+    function stripLinkPaymentRows() {
+        hidePartyPaymentRows();
+        var ids = $.map(cfg.link_payment_ids || [], function (v) { return String(v); });
+        if (!ids.length) { return; }
+        var stripped = [];
+        $form.find('input[name$="[payment_id]"]').each(function () {
+            if ($.inArray(String($(this).val()), ids) === -1) { return; }
+            var m = this.name.match(/^payment\[([^\]]+)\]\[payment_id\]$/);
+            if (!m) { return; }
+            var $amt = $form.find('input[name="payment[' + m[1] + '][amount]"]');
+            $(this).remove();
+            if ($amt.length) {
+                $amt.prop('readonly', false);
+                writeNum($amt, 0);
+                stripped.push($amt);
+            }
+        });
+        if (!stripped.length) { return; }
+        var strippedEls = $.map(stripped, function ($a) { return $a[0]; });
+        var others = $form.find('input.payment-amount').filter(function () { return $.inArray(this, strippedEls) === -1; });
+        $.each(stripped, function (i, $amt) {
+            var $row = $amt.closest('.payment_row');
+            if (i === 0 && !others.length) {
+                // keep one empty row so a new payment can still be entered
+                var $method = $row.find('select.payment_types_dropdown');
+                if ($method.find('option[value="cash"]').length) { $method.val('cash').trigger('change'); }
+                return;
+            }
+            $amt.addClass('lp-stripped').removeClass('payment-amount');
+            $row.hide();
+        });
+        $.each(stripped, function (i, $amt) { $amt.trigger('change'); });
+        if (typeof window.calculate_balance_due === 'function') { try { window.calculate_balance_due(); } catch (e) {} }
+    }
+
+    // ---------- form readers ----------
+    function paymentInputs() { return $form.find('input.payment-amount'); }
+    function getTotalMinor() {
+        if (isReturn) {
+            // "Return Total" shown on the page (already includes discount and tax)
+            var t = String($('#net_return').text()).replace(/[^0-9.,\-]/g, '');
+            return toMinor(parseText(t));
+        }
+        if (isPurchase) {
+            var ex = parseFloat($('#exchange_rate').val());
+            if (!(ex > 0)) { ex = 1; }
+            return toMinor(readNum($('#grand_total_hidden'), true) * ex);
+        }
+        return toMinor(readNum($('#final_total_input')));
+    }
+    function getPaidMinor() {
+        if (isReturn) { return toMinor(cfg.non_link_paid || 0); }
+        if (isPurchase && cfg.is_edit) { return toMinor(cfg.non_link_paid || 0); }
+        var s = 0;
+        paymentInputs().each(function () { s += toMinor(readNum($(this), isPurchase)); });
+        if (!isPurchase) { var $cr = $form.find('#change_return'); if ($cr.length) { s -= toMinor(readNum($cr)); } }
+        return Math.max(0, s);
+    }
+    function editablePaidInput() {
+        if (isReturn || (isPurchase && cfg.is_edit)) { return null; }
+        var $i = paymentInputs().filter(function () { return !$(this).prop('readonly'); });
+        return $i.length === 1 ? $i : null;
+    }
+    function contactId() {
+        if (isReturn) { return cfg.contact_id ? String(cfg.contact_id) : null; }
+        var v = $(contactSel).val(); return v ? String(v) : null;
+    }
+    function contactName() {
+        if (isReturn) { return cfg.contact_name || ''; }
+        var $s = $(contactSel);
+        var d = $s.data('select2') ? $s.select2('data') : null;
+        if (d && d[0] && d[0].text) { return d[0].text; }
+        return $s.find('option:selected').text() || cfg.contact_name || '';
+    }
+    function saleIsFinal() { var $s = $form.find('[name="status"]'); return isPurchase || isReturn || !$s.length || $s.val() === 'final'; }
+
+    if (isPosEdit) {
+        $(function () {
+            if (!$form.length) { return; }
+            stripLinkPaymentRows();
+            writeHidden();
+        });
+        return;
+    }
+
+    // ---------- party lock ----------
+    function hasLinks() { return sum(state.links) > 0 || incomingMinor > 0; }
+    function refreshLock() {
+        var $c = $(contactSel).next('.select2');
+        if (hasLinks()) { $c.addClass('lp-locked').attr('title', L.party_locked); }
+        else { $c.removeClass('lp-locked').removeAttr('title'); }
+    }
+
+    // ---------- summary bar ----------
+    var $bar;
+    function buildBar() {
+        $bar = $('<div class="lp-bar">' +
+            '<button type="button" class="btn btn-success" id="lp_open" data-toggle="tooltip" title="' + esc(L.link_payment_tooltip) + '"><i class="fa fa-link"></i> ' + esc(String(L.link_payment).toUpperCase()) + '</button>' +
+            '<button type="button" class="btn btn-default" id="lp_history" style="display:none"><i class="fa fa-history"></i> ' + esc(String(L.payment_history).toUpperCase()) + '</button>' +
+            '<span class="lp-summary" id="lp_summary"></span></div>');
+        var $btn = isPurchase ? $('#submit_purchase_form') : (isReturn ? $form.find('button[type="submit"]').last() : $('#submit-sell'));
+        var $anchor = $btn.closest('.row');
+        if ($anchor.length) { $bar.insertBefore($anchor); } else if ($btn.length) { $bar.insertBefore($btn); } else { $form.append($bar); }
+    }
+    // Link Payment is only offered while an amount is still due (unpaid / partly paid).
+    // Stays visible when links already exist so they can still be edited.
+    function refreshVisibility() {
+        var show = hasLinks() || (getTotalMinor() - getPaidMinor() > 0);
+        if (!show && $('#lp_modal').hasClass('in')) { show = true; }
+        $('#lp_open').toggle(show);
+    }
+    function refreshSummary() {
+        refreshVisibility();
+        var linked = sum(state.links);
+        var any = linked > 0 || incomingMinor > 0;
+        $('#lp_history').toggle(any);
+        if (!any) { $('#lp_summary').html(''); return; }
+        var total = getTotalMinor(), paid = getPaidMinor();
+        var allPaid = paid + linked + incomingMinor;
+        var html = '<b>' + esc(L.linked_amount) + ':</b> ' + fmt(linked + incomingMinor) +
+            ' <i class="fa fa-info-circle text-info" title="' + esc(L.history_linked_here) + ': ' + fmt(linked) + (incomingMinor ? ' | ' + esc(L.history_linked_other) + ': ' + fmt(incomingMinor) : '') + '"></i>' +
+            ' &nbsp;|&nbsp; <b>' + esc(paidWord ? L.total_paid : L.total_received) + ':</b> ' + fmt(allPaid) +
+            ' &nbsp;|&nbsp; <b>' + esc(L.balance) + ':</b> <span class="' + (total - allPaid < 0 ? 'text-danger' : '') + '">' + fmt(total - allPaid) + '</span>';
+        if (state.submitted) { html += ' <small class="text-muted">(' + esc(L.unsaved_note) + ')</small>'; }
+        $('#lp_summary').html(html);
+    }
+
+    // ---------- dialog ----------
+    var ds = null; // dialog draft
+
+    function rowById(id) { for (var i = 0; i < ds.rows.length; i++) { if (ds.rows[i].id === id) { return ds.rows[i]; } } return null; }
+    function amountToLink() { return ds.total - ds.paid - incomingMinor; }
+    function remaining() { return amountToLink() - sum(ds.linked); }
+
+    function openDialog() {
+        var cid = contactId();
+        if (!cid) { toast('warning', L.select_party_first); return; }
+        if (state.contactId && state.contactId !== cid && sum(state.links) > 0) {
+            state.links = {}; state.submitted = true; writeHidden();
+        }
+        var $rows = $('#lp_rows').html('<tr><td colspan="7" class="text-center text-muted">' + esc(L.loading) + '</td></tr>');
+        var $paidEl = editablePaidInput();
+        ds = { rows: [], linked: {}, total: getTotalMinor(), paid: getPaidMinor(), paidEl: $paidEl, paidChanged: false };
+        // New sale: Ultimate POS pre-fills the payment with the full total; start linking from 0 received instead.
+        if (!isPurchase && !cfg.is_edit && $paidEl && sum(state.links) === 0 && ds.paid === ds.total && ds.total > 0) {
+            ds.paid = 0; ds.paidChanged = true;
+        }
+        $('#lp_party').text(contactName());
+        $('#lp_paid_wrap').toggle(!isReturn);
+        $('#lp_paid').val(fmt(ds.paid)).prop('readonly', !$paidEl);
+        $('#lp_incoming_wrap').toggle(incomingMinor > 0);
+        $('#lp_incoming').text(fmt(incomingMinor));
+        $('#lp_search').val('');
+        $('#lp_type_filter').val('');
+        $('#lp_note').toggle(!saleIsFinal()).text(L.sale_not_final);
+        if (ds.total <= 0) { $('#lp_note').show().text(L.enter_total_first); }
+        refreshDialog();
+        $('#lp_modal').modal({ backdrop: 'static', keyboard: false });
+
+        $.ajax({
+            url: cfg.linkable_url,
+            dataType: 'json',
+            data: { bill_type: isReturn ? cfg.mode : (isPurchase ? 'purchase' : 'sell'), contact_id: cid, transaction_id: cfg.transaction_id || '' },
+            success: function (res) {
+                ds.rows = $.map(res.rows || [], function (r) {
+                    var row = { id: String(r.id), date: r.date || '', dateDisplay: r.date_display, type: r.type, typeLabel: r.type_label, ref: r.ref_no, total: toMinor(r.total), avail: toMinor(r.available) };
+                    state.meta[row.id] = { id: r.id, date_display: r.date_display, type_label: r.type_label, ref_no: r.ref_no };
+                    return row;
+                });
+                if (state.contactId === cid || !state.contactId) {
+                    $.each(state.links, function (id, m) { var r = rowById(id); if (r && m > 0) { ds.linked[id] = Math.min(m, r.avail); } });
+                }
+                var types = {};
+                $.each(ds.rows, function (i, r) { types[r.type] = r.typeLabel; });
+                var $f = $('#lp_type_filter').find('option:not(:first)').remove().end();
+                $.each(types, function (k, v) { $f.append($('<option>').val(k).text(v)); });
+                renderRows();
+            },
+            error: function () { $rows.html('<tr><td colspan="7" class="text-center text-danger">Error</td></tr>'); }
+        });
+    }
+
+    function renderRows() {
+        var $tb = $('#lp_rows').empty();
+        if (!ds.rows.length) { $tb.html('<tr><td colspan="7" class="text-center text-muted">' + esc(L.no_rows) + '</td></tr>'); refreshDialog(); return; }
+        $.each(ds.rows, function (i, r) {
+            var m = ds.linked[r.id] || 0;
+            $tb.append(
+                '<tr data-id="' + esc(r.id) + '" data-type="' + esc(r.type) + '" class="' + (m > 0 ? 'lp-on' : '') + '">' +
+                '<td class="text-center"><input type="checkbox" class="lp-chk"' + (m > 0 ? ' checked' : '') + '></td>' +
+                '<td>' + esc(r.dateDisplay) + '</td>' +
+                '<td>' + esc(r.typeLabel) + '</td>' +
+                '<td>' + esc(r.ref) + '</td>' +
+                '<td class="num">' + fmt(r.total) + '</td>' +
+                '<td class="num lp-avail">' + fmt(r.avail - m) + '</td>' +
+                '<td class="num"><input type="text" class="form-control input-sm lp-linked" value="' + (m > 0 ? fmt(m) : '') + '"></td>' +
+                '</tr>');
+        });
+        applyFilter();
+        refreshDialog();
+    }
+
+    function refreshRow(id) {
+        var r = rowById(id); if (!r) { return; }
+        var m = ds.linked[id] || 0;
+        var $tr = $('#lp_rows tr[data-id="' + id + '"]');
+        $tr.toggleClass('lp-on', m > 0);
+        $tr.find('.lp-chk').prop('checked', m > 0);
+        $tr.find('.lp-avail').text(fmt(r.avail - m));
+    }
+    function writeRowInput(id) {
+        var m = ds.linked[id] || 0;
+        $('#lp_rows tr[data-id="' + id + '"] .lp-linked').val(m > 0 ? fmt(m) : '');
+    }
+
+    function refreshDialog() {
+        $('#lp_total').text(fmt(ds.total));
+        $('#lp_amount_to_link').text(fmt(amountToLink()));
+        var rem = remaining();
+        $('#lp_remaining').text(fmt(rem));
+        $('#lp_rem_wrap').toggleClass('lp-neg', rem < 0);
+        $('#lp_auto').toggle(rem > 0);
+    }
+
+    function applyFilter() {
+        var t = $('#lp_type_filter').val();
+        var q = $.trim($('#lp_search').val()).toLowerCase();
+        $('#lp_rows tr[data-id]').each(function () {
+            var r = rowById($(this).data('id').toString());
+            var ok = (!t || r.type === t) && (!q || (r.ref + ' ' + r.typeLabel + ' ' + r.dateDisplay).toLowerCase().indexOf(q) !== -1);
+            $(this).toggle(ok);
+        });
+    }
+
+    function autoLink() {
+        ds.linked = {};
+        var rem = amountToLink();
+        var sorted = ds.rows.slice().sort(function (a, b) {
+            // unused payments (one row per Payment In / Out) are used last, after real transactions
+            if ((a.type === 'unused_balance') !== (b.type === 'unused_balance')) { return a.type === 'unused_balance' ? 1 : -1; }
+            if (a.date !== b.date) { return a.date < b.date ? -1 : 1; }
+            return parseInt(String(a.id).replace(/\D/g, ''), 10) - parseInt(String(b.id).replace(/\D/g, ''), 10);
+        });
+        $.each(sorted, function (i, r) {
+            var amt = Math.min(r.avail, Math.max(rem, 0));
+            if (amt > 0) { ds.linked[r.id] = amt; rem -= amt; }
+        });
+        renderRows();
+    }
+
+    function done() {
+        if (remaining() < 0) { toast('error', L.paid_more_than_total); return; }
+        var links = {};
+        $.each(ds.linked, function (id, m) { if (m > 0) { links[id] = m; } });
+        state.links = links;
+        state.submitted = true;
+        state.contactId = contactId();
+        if (ds.paidEl && ds.paidChanged) {
+            writeNum(ds.paidEl, fromMinor(ds.paid));
+            ds.paidEl.trigger('change').trigger('keyup');
+        }
+        writeHidden();
+        refreshLock();
+        refreshSummary();
+        $('#lp_modal').modal('hide');
+    }
+
+    function bindDialog() {
+        var $m = $('#lp_modal');
+        $m.on('change', '.lp-chk', function () {
+            var id = $(this).closest('tr').data('id').toString();
+            var r = rowById(id);
+            if (this.checked) {
+                delete ds.linked[id];
+                var rem = remaining();
+                var amt = rem > 0 ? Math.min(r.avail, rem) : r.avail;
+                if (amt > 0) { ds.linked[id] = amt; } else { this.checked = false; }
+            } else {
+                delete ds.linked[id];
+            }
+            writeRowInput(id); refreshRow(id); refreshDialog();
+        });
+        $m.on('focus', '.lp-linked, #lp_paid', function () { var el = this; setTimeout(function () { el.select(); }, 0); });
+        $m.on('input', '.lp-linked', function () {
+            var id = $(this).closest('tr').data('id').toString();
+            var m = Math.max(0, toMinor(parseText($(this).val())));
+            if (m > 0) { ds.linked[id] = m; } else { delete ds.linked[id]; }
+            refreshRow(id); refreshDialog();
+        });
+        $m.on('blur change', '.lp-linked', function () {
+            var id = $(this).closest('tr').data('id').toString();
+            var r = rowById(id);
+            var m = Math.min(Math.max(0, toMinor(parseText($(this).val()))), r.avail);
+            if (m > 0) { ds.linked[id] = m; } else { delete ds.linked[id]; }
+            writeRowInput(id); refreshRow(id); refreshDialog();
+        });
+        $m.on('input', '#lp_paid', function () {
+            if (!ds.paidEl) { return; }
+            ds.paid = Math.max(0, toMinor(parseText($(this).val())));
+            ds.paidChanged = true;
+            refreshDialog();
+        });
+        $m.on('blur', '#lp_paid', function () { $(this).val(fmt(ds.paid)); });
+        $('#lp_auto').on('click', autoLink);
+        $('#lp_reset').on('click', function () { ds.linked = {}; renderRows(); });
+        $('#lp_type_filter').on('change', applyFilter);
+        $('#lp_search').on('input', applyFilter);
+        $('#lp_done').on('click', done);
+        $m.on('click', '.lp-cancel', function () { $m.modal('hide'); });
+        $m.on('keydown', '.lp-linked', function (e) { if (e.which === 13) { e.preventDefault(); $(this).trigger('blur'); } });
+    }
+
+    // ---------- payment history ----------
+    function showHistory() {
+        var th = function (t, num) { return '<th' + (num ? ' class="num"' : '') + '>' + esc(t) + '</th>'; };
+        var td = function (t, num) { return '<td' + (num ? ' class="num"' : '') + '>' + t + '</td>'; };
+        var h = '<table class="table table-bordered table-condensed"><thead><tr>' + th(L.transaction_date) + th(L.ref_no) +
+            th(L.transaction_type) + th(L.amount, true) + '</tr></thead><tbody>';
+        var total = 0;
+        // payments entered on the bill itself
+        var payLabel = L.history_payment || 'Payment';
+        if (isReturn || (isPurchase && cfg.is_edit)) {
+            var np = toMinor(cfg.non_link_paid || 0);
+            if (np > 0) { total += np; h += '<tr>' + td('') + td('-') + td(esc(payLabel)) + td(fmt(np), true) + '</tr>'; }
+        } else {
+            paymentInputs().each(function () {
+                var m = toMinor(readNum($(this), isPurchase));
+                if (m <= 0) { return; }
+                var $row = $(this).closest('.payment_row');
+                var date = String($row.find('input[name$="[paid_on]"]').val() || '');
+                var $sel = $row.find('select[name$="[method]"]');
+                var method = $sel.length ? $sel.find('option:selected').text() : String($row.find('input[name$="[method]"]').val() || '');
+                total += m;
+                h += '<tr>' + td(esc(date)) + td('-') + td(esc($.trim(method) || payLabel)) + td(fmt(m), true) + '</tr>';
+            });
+            if (!isPurchase) {
+                var $cr = $form.find('#change_return');
+                var cr = $cr.length ? toMinor(readNum($cr)) : 0;
+                if (cr > 0) { total -= cr; h += '<tr>' + td('') + td('-') + td(esc(L.change_return || 'Change Return')) + td('-' + fmt(cr), true) + '</tr>'; }
+            }
+        }
+        // links made from this bill
+        $.each(state.links, function (id, m) {
+            if (m <= 0) { return; }
+            var r = state.meta[id] || {};
+            total += m;
+            h += '<tr>' + td(esc(r.date_display)) + td(esc(r.ref_no)) + td(esc(r.type_label)) + td(fmt(m), true) + '</tr>';
+        });
+        $.each(cfg.incoming || [], function (i, r) {
+            var m = toMinor(r.amount);
+            total += m;
+            h += '<tr>' + td(esc(r.date_display)) + td(esc(r.ref_no)) + td(esc(r.type_label) +
+                ' <small class="text-muted">(' + esc(L.history_linked_other) + ')</small>') + td(fmt(m), true) + '</tr>';
+        });
+        h += '</tbody><tfoot><tr><th colspan="3" class="num">' + esc(L.total) + '</th><th class="num">' + fmt(total) + '</th></tr></tfoot></table>';
+        if (state.submitted) { h += '<p class="text-muted"><small>' + esc(L.unsaved_note) + '</small></p>'; }
+        $('#lp_history_body').html(h);
+        $('#lp_history_modal').modal('show');
+    }
+
+    // ---------- submit guard ----------
+    function bindSubmitGuard() {
+        if (isReturn) {
+            // the sell return page saves through its own validate/ajax handler, so stop it at the Save button
+            $form.find('button[type="submit"]').on('click', function (e) {
+                var linked = sum(state.links);
+                if (linked > 0 && getTotalMinor() - getPaidMinor() - incomingMinor - linked < 0) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    toast('error', L.err_paid_more_than_total);
+                    return false;
+                }
+            });
+        }
+        $form.on('submit', function (e) {
+            var linked = sum(state.links);
+            if (linked <= 0) { return; }
+            if (getTotalMinor() - getPaidMinor() - incomingMinor - linked < 0) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                toast('error', L.err_paid_more_than_total);
+                $('#submit_purchase_form, #submit-sell, #save-and-print').prop('disabled', false).removeAttr('disabled');
+                return false;
+            }
+            if (!saleIsFinal()) { toast('warning', L.sale_not_final); }
+        });
+    }
+
+    $(function () {
+        if (!$form.length) { return; }
+        if (cfg.is_edit && !isPurchase && !isReturn) { stripLinkPaymentRows(); }
+        $('#lp_modal, #lp_history_modal').appendTo('body');
+        buildBar();
+        bindDialog();
+        bindSubmitGuard();
+        writeHidden();
+        $('#lp_open').on('click', openDialog);
+        $('#lp_history').on('click', showHistory);
+        if (!isPurchase && !isReturn && !cfg.is_edit) {
+            // pos.js re-fills the first payment with the full total after every recalculation
+            $(document).on('invoice_total_calculated', function () {
+                var linked = sum(state.links);
+                var $p = paymentInputs().first();
+                if (linked <= 0 || !$p.length) { return; }
+                var want = Math.max(0, getTotalMinor() - incomingMinor - linked);
+                if (toMinor(readNum($p)) > want) { writeNum($p, fromMinor(want)); }
+            });
+        }
+        $(contactSel).on('select2:opening', function (e) {
+            if (hasLinks()) { e.preventDefault(); toast('warning', L.party_locked); }
+        });
+        if ($.fn.tooltip) { $('#lp_open').tooltip(); }
+        $form.on('input change keyup', 'input.payment-amount, #change_return, input.return_qty, #discount_amount, #discount_type', refreshVisibility);
+        $(document).on('invoice_total_calculated', refreshVisibility);
+        refreshLock();
+        refreshSummary();
+        setInterval(function () { refreshSummary(); refreshLock(); }, 1000);
+        if (cfg.auto_open) {
+            // wait until the page has worked out its total, then open the dialog
+            var tries = 0, wait = setInterval(function () {
+                tries++;
+                if (getTotalMinor() > 0 || tries > 25) {
+                    clearInterval(wait);
+                    $('#lp_open').trigger('click');
+                }
+            }, 200);
+        }
+    });
+})();
+</script>

@@ -1,0 +1,14 @@
+{
+    "name": "LinkPayment",
+    "alias": "linkpayment",
+    "description": "Link Payment to Transactions: settle a party's open sales, purchases, returns and opening balance against each other inside one bill.",
+    "keywords": [],
+    "active": 1,
+    "order": 0,
+    "providers": [
+        "Modules\\LinkPayment\\Providers\\LinkPaymentServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

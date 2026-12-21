@@ -1,0 +1,550 @@
+{{-- Payment In / Payment Out (Modules/LinkPayment). Loaded into .view_modal from the Sell / Purchases sidebar menu. $dir = in|out --}}
+<style>
+    #payment_in_form .pi-grid-wrap{max-height:45vh;overflow:auto;border:1px solid #e5e7eb}
+    #payment_in_form table{margin:0}
+    #payment_in_form thead th{position:sticky;top:0;background:#16a34a;color:#fff;z-index:1;white-space:nowrap}
+    #payment_in_form td.num,#payment_in_form th.num{text-align:right;white-space:nowrap}
+    #payment_in_form .pi-amount{width:130px;text-align:right;margin-left:auto}
+    #payment_in_form tr.pi-on{background:#f0fdf4}
+    #payment_in_form .pi-k{font-size:12px;color:#6b7280;display:block}
+    #payment_in_form .pi-v{font-size:15px;font-weight:600}
+    #payment_in_form tr.pi-hide{display:none}
+    #payment_in_form .pi-tools{margin-bottom:8px}
+    #payment_in_form .pi-auto{margin:4px 0 0}
+    #payment_in_form .pi-auto label{font-weight:normal;cursor:pointer}
+    #payment_in_form .pi-sub{font-size:12px;color:#6b7280;font-weight:normal;margin-left:8px}
+    #payment_in_form #pi_history_view{display:none}
+    #payment_in_form.pi-history-mode #pi_main_body{display:none}
+    #payment_in_form.pi-history-mode #pi_history_view{display:block}
+    #payment_in_form.pi-history-mode #pi_submit,#payment_in_form.pi-history-mode #pi_history_btn,#payment_in_form.pi-history-mode .pi-total-wrap{display:none}
+    #payment_in_form.pi-history-mode .pi-foot{justify-content:flex-end}
+    #payment_in_form .pi-hist-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+    #payment_in_form .pi-h{margin:12px 0 6px;font-weight:600}
+    #payment_in_form table.pi-hist td{vertical-align:top}
+    #payment_in_form table.pi-hist tfoot th{background:#f3f4f6;color:#111}
+    #payment_in_form .pi-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;width:100%}
+</style>
+<div class="modal-dialog modal-lg" role="document" style="width:min(1000px,96vw)">
+  <div class="modal-content">
+    {!! Form::open(['url' => $urls['store'], 'method' => 'post', 'id' => 'payment_in_form']) !!}
+    <div class="modal-header">
+      <button type="button" class="close" data-dismiss="modal" aria-label="@lang('linkpayment::lang.close')"><span aria-hidden="true">&times;</span></button>
+      <h4 class="modal-title">@lang('linkpayment::lang.payment_in_title')</h4>
+    </div>
+
+    <div class="modal-body" id="pi_main_body">
+      <div class="row">
+        <div class="col-md-6">
+          <div class="form-group">
+            {!! Form::label('pi_contact_id', __('linkpayment::lang.party') . ':*') !!}
+            <select name="contact_id" id="pi_contact_id" class="form-control" style="width:100%" required></select>
+            <p class="help-block">@lang('linkpayment::lang.party_both_only')</p>
+          </div>
+        </div>
+        <div class="col-md-6 text-right">
+          <span class="pi-k">@lang('linkpayment::lang.total_outstanding')</span>
+          <span class="pi-v" id="pi_total_outstanding">-</span>
+        </div>
+      </div>
+
+      <div class="row pi-tools">
+        <div class="col-sm-4">
+          <select id="pi_type_filter" class="form-control input-sm">
+            <option value="">@lang('linkpayment::lang.all_transactions')</option>
+          </select>
+        </div>
+        <div class="col-sm-8">
+          <input type="text" id="pi_search" class="form-control input-sm" autocomplete="off" placeholder="@lang('linkpayment::lang.pi_search')">
+        </div>
+      </div>
+
+      <div class="pi-grid-wrap">
+        <table class="table table-bordered table-condensed">
+          <thead>
+            <tr>
+              <th style="width:34px"><input type="checkbox" id="pi_check_all"></th>
+              <th>@lang('linkpayment::lang.date')</th>
+              <th>@lang('linkpayment::lang.type')</th>
+              <th>@lang('linkpayment::lang.ref_no')</th>
+              <th class="num">@lang('linkpayment::lang.amount')</th>
+              <th class="num">@lang('linkpayment::lang.outstanding')</th>
+              <th class="num">@lang('linkpayment::lang.payment_amount')</th>
+              <th class="num">@lang('linkpayment::lang.balance')</th>
+            </tr>
+          </thead>
+          <tbody id="pi_rows">
+            <tr><td colspan="8" class="text-center text-muted">@lang('linkpayment::lang.select_party_first')</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      @php
+        // Payment In gets an Amount field after "Paid on", so the columns are narrower
+        $pi_col = $dir == 'in' ? (! empty($accounts) ? 3 : 4) : 4;
+      @endphp
+      <div class="row payment_row" style="margin-top:15px">
+        <div class="col-md-{{ $pi_col }}">
+          <div class="form-group">
+            {!! Form::label('pi_method', __('purchase.payment_method') . ':*') !!}
+            {!! Form::select('method', $payment_types, $payment_line->method, ['class' => 'form-control payment_types_dropdown', 'id' => 'pi_method', 'required']); !!}
+          </div>
+        </div>
+        <div class="col-md-{{ $pi_col }}">
+          <div class="form-group">
+            {!! Form::label('pi_paid_on', __('lang_v1.paid_on') . ':*') !!}
+            <div class="input-group">
+              <span class="input-group-addon"><i class="fa fa-calendar"></i></span>
+              {!! Form::text('paid_on', @format_datetime($payment_line->paid_on), ['class' => 'form-control', 'id' => 'pi_paid_on', 'readonly', 'required']); !!}
+            </div>
+          </div>
+        </div>
+        @if($dir == 'in')
+          <div class="col-md-{{ $pi_col }}">
+            <div class="form-group" id="pi_amount_group" style="margin-bottom:0">
+              {!! Form::label('pi_amount', __('linkpayment::lang.amount') . ':') !!}
+              {!! Form::text('amount', null, ['class' => 'form-control input_number', 'id' => 'pi_amount', 'autocomplete' => 'off']); !!}
+              <div class="checkbox pi-auto">
+                <label title="@lang('linkpayment::lang.pi_auto_link_tip')">
+                  <input type="checkbox" id="pi_auto_link"> @lang('linkpayment::lang.auto_link') <i class="fa fa-info-circle text-info"></i>
+                </label>
+              </div>
+            </div>
+          </div>
+        @endif
+        @if(!empty($accounts))
+          <div class="col-md-{{ $pi_col }}">
+            <div class="form-group">
+              {!! Form::label('pi_account_id', __('lang_v1.payment_account') . ':') !!}
+              {!! Form::select('account_id', $accounts, '', ['class' => 'form-control', 'id' => 'pi_account_id']); !!}
+            </div>
+          </div>
+        @endif
+        <div class="clearfix"></div>
+        @include('transaction_payment.payment_type_details')
+        <div class="col-md-12">
+          <div class="form-group">
+            {!! Form::label('pi_note', __('lang_v1.payment_note') . ':') !!}
+            {!! Form::textarea('note', null, ['class' => 'form-control', 'rows' => 2, 'id' => 'pi_note']); !!}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if($dir == 'in')
+    <div class="modal-body" id="pi_history_view">
+      <div class="pi-hist-bar">
+        <button type="button" class="tw-dw-btn tw-dw-btn-outline tw-dw-btn-sm" id="pi_hist_back"><i class="fa fa-arrow-left"></i> @lang('linkpayment::lang.ph_back')</button>
+        <strong id="pi_hist_title"></strong>
+        <button type="button" class="tw-dw-btn tw-dw-btn-primary tw-text-white tw-dw-btn-sm" id="pi_hist_print"><i class="fa fa-print"></i> @lang('linkpayment::lang.ph_print')</button>
+      </div>
+      <div class="pi-grid-wrap" id="pi_hist_body"></div>
+    </div>
+    @endif
+
+    <div class="modal-footer">
+      <div class="pi-foot">
+        <div class="pi-v pi-total-wrap">@lang('linkpayment::lang.total_payment'): <span id="pi_total_payment">0</span>
+          <span class="pi-sub" id="pi_alloc_info" style="display:none"
+                title="@lang('linkpayment::lang.pi_unused_hint')">
+            @lang('linkpayment::lang.pi_allocated'): <span id="pi_allocated">0</span> &middot; @lang('linkpayment::lang.pi_unused'): <span id="pi_unused">0</span>
+          </span>
+        </div>
+        @if($dir == 'in')
+          <div>
+            <button type="button" class="tw-dw-btn tw-dw-btn-outline" id="pi_history_btn" disabled><i class="fa fa-history"></i> @lang('linkpayment::lang.payment_history')</button>
+          </div>
+        @endif
+        <div>
+          <button type="button" class="tw-dw-btn tw-dw-btn-neutral tw-text-white" data-dismiss="modal">@lang('messages.close')</button>
+          <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white" id="pi_submit">@lang('messages.save')</button>
+        </div>
+      </div>
+    </div>
+    {!! Form::close() !!}
+  </div>
+</div>
+
+<script>
+(function () {
+    var $ = window.jQuery;
+    var $form = $('#payment_in_form');
+    var $modal = $form.closest('.modal');
+    var L = @json(trans('linkpayment::lang'));
+
+    // money helpers in integer minor units (no float drift), same as the Link Payment dialog
+    var P = parseInt(window.__currency_precision, 10);
+    if (isNaN(P) || P < 0 || P > 4) { P = 2; }
+    var F = Math.pow(10, P);
+    function toMinor(n) { n = parseFloat(n); return isNaN(n) ? 0 : Math.round(n * F); }
+    function fromMinor(m) { return m / F; }
+    function fmt(m) {
+        return typeof window.__currency_trans_from_en === 'function'
+            ? window.__currency_trans_from_en(fromMinor(m), true)
+            : fromMinor(m).toFixed(P);
+    }
+    function readAmt($el) {
+        return toMinor(typeof window.__read_number === 'function' ? (window.__read_number($el) || 0) : (parseFloat($el.val()) || 0));
+    }
+    function writeAmt($el, m) {
+        if (typeof window.__write_number === 'function') { window.__write_number($el, fromMinor(m)); } else { $el.val(fromMinor(m).toFixed(P)); }
+    }
+    function esc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
+
+    $('#pi_paid_on').datetimepicker({
+        format: moment_date_format + ' ' + moment_time_format,
+        ignoreReadonly: true
+    });
+
+    // The global .view_modal "shown" handler (common.js) re-runs a plain select2 on every
+    // ".select2" element, which includes the wrapper of an already built select2 and hides it.
+    // So the party search is built only after that handler has run.
+    function initPartySearch() {
+        var $sel = $('#pi_contact_id');
+        if (!$sel.length || $sel.data('select2')) { return; }
+        $sel.select2({
+            width: '100%',
+            dropdownParent: $modal,
+            placeholder: L.search_party,
+            allowClear: true,
+            minimumInputLength: 0,
+            ajax: {
+                url: '{{ $urls['contacts'] }}',
+                dataType: 'json',
+                delay: 250,
+                data: function (p) { return { q: p.term || '' }; },
+                processResults: function (d) { return { results: d }; },
+                cache: true
+            }
+        });
+    }
+    if ($modal.hasClass('in')) {
+        initPartySearch();
+    } else {
+        // bound after common.js's document handler, so it runs after it
+        $(document).one('shown.bs.modal', '.view_modal', initPartySearch);
+    }
+
+    var HAS_AMOUNT = @json($dir == 'in');
+    var $amt = $('#pi_amount'), $auto = $('#pi_auto_link'), $search = $('#pi_search'), $type = $('#pi_type_filter');
+    var lastErr = '';
+
+    function plain(h) { return $('<div>').html(h == null ? '' : String(h)).text(); }
+    function enteredAmt() { return HAS_AMOUNT ? readAmt($amt) : 0; }
+    function autoOn() { return HAS_AMOUNT && $auto.prop('checked'); }
+    function $dataRows() { return $('#pi_rows tr[data-due]'); }
+
+    // ---- search + transaction type filter (client side, work together) ----
+    function applyFilter() {
+        var q = $.trim($search.val()).toLowerCase(), t = $type.val(), shown = 0, $all = $dataRows();
+        $all.each(function () {
+            var $tr = $(this);
+            var ok = (!t || $tr.attr('data-type') === t) && (!q || String($tr.attr('data-search')).indexOf(q) !== -1);
+            $tr.toggleClass('pi-hide', !ok);
+            if (ok) { shown++; }
+        });
+        $('#pi_nomatch').toggleClass('pi-hide', !($all.length && shown === 0));
+    }
+
+    function buildTypeOptions(rows) {
+        var prev = $type.val(), seen = {};
+        $type.find('option:gt(0)').remove();
+        $.each(rows, function (i, r) {
+            if (!seen[r.type_label]) {
+                seen[r.type_label] = true;
+                $type.append($('<option>').val(r.type_label).text(r.type_label));
+            }
+        });
+        $type.val(seen[prev] ? prev : '');
+    }
+
+    function renderRows(rows) {
+        var $tb = $('#pi_rows');
+        $('#pi_check_all').prop('checked', false);
+        buildTypeOptions(rows);
+        if (!rows.length) {
+            $tb.html('<tr><td colspan="8" class="text-center text-muted">' + esc(L.pi_no_rows) + '</td></tr>');
+            $('#pi_total_outstanding').text(fmt(0));
+            recalc();
+            return;
+        }
+        var html = '', total = 0;
+        $.each(rows, function (i, r) {
+            var due = toMinor(r.available);
+            total += due;
+            html += '<tr data-due="' + due + '">' +
+                '<td><input type="checkbox" class="pi-check"></td>' +
+                '<td>' + esc(r.date_display) + '</td>' +
+                '<td>' + esc(r.type_label) + '</td>' +
+                '<td>' + esc(r.ref_no) + '</td>' +
+                '<td class="num">' + fmt(toMinor(r.total)) + '</td>' +
+                '<td class="num">' + fmt(due) + '</td>' +
+                '<td class="num pi-amt-cell"><input type="text" class="form-control input-sm input_number pi-amount" name="payments[' + parseInt(r.id, 10) + ']" disabled></td>' +
+                '<td class="num pi-bal"></td>' +
+                '</tr>';
+        });
+        html += '<tr id="pi_nomatch" class="pi-hide"><td colspan="8" class="text-center text-muted">' + esc(L.pi_no_match) + '</td></tr>';
+        $tb.html(html);
+        // searchable text per row (attributes are set via .attr() so any character is safe)
+        $dataRows().each(function (i) {
+            var r = rows[i], tot = toMinor(r.total), due = toMinor(r.available);
+            $(this).attr('data-type', r.type_label).attr('data-search', [
+                r.date_display, r.type_label, r.ref_no,
+                plain(fmt(tot)), plain(fmt(due)),
+                fromMinor(tot).toFixed(P), fromMinor(due).toFixed(P), String(fromMinor(tot)), String(fromMinor(due))
+            ].join(' ').toLowerCase());
+        });
+        $('#pi_total_outstanding').text(fmt(total));
+        applyFilter();
+        lockForAuto();
+        redistribute();
+        recalc();
+    }
+
+    $('#pi_contact_id').on('change', function () {
+        var id = $(this).val();
+        if (!id) { renderRows([]); return; }
+        $('#pi_rows').html('<tr><td colspan="8" class="text-center text-muted">' + esc(L.loading) + '</td></tr>');
+        $.getJSON('{{ $urls['invoices'] }}', { contact_id: id })
+            .done(function (d) {
+                if (!d.success) { toastr.error(d.msg); renderRows([]); return; }
+                renderRows(d.rows || []);
+            })
+            .fail(function () { renderRows([]); });
+    });
+
+    function setRow($tr, on) {
+        var $in = $tr.find('.pi-amount');
+        $tr.toggleClass('pi-on', on).find('.pi-check').prop('checked', on);
+        if (on) {
+            $in.prop('disabled', false);
+            if (readAmt($in) <= 0) { writeAmt($in, parseInt($tr.data('due'), 10)); }
+        } else {
+            $in.val('').prop('disabled', true);
+        }
+    }
+
+    // ---- amount allocation ----
+    // Auto Link on : spread the amount over the rows currently shown, oldest first, never above a row's
+    //                outstanding amount; rows that get nothing are unticked.
+    // Auto Link off: with an amount, spread it over the ticked rows only (same order, same cap);
+    //                without an amount the row amounts stay as typed (original behaviour).
+    // Whatever is not allocated stays unused (amount - allocated).
+    function redistribute() {
+        if (!HAS_AMOUNT) { return; }
+        var A = enteredAmt(), rem = Math.max(A, 0);
+        if (autoOn()) {
+            $dataRows().each(function () {
+                var $tr = $(this), due = parseInt($tr.data('due'), 10);
+                if ($tr.hasClass('pi-hide')) { setRow($tr, false); return; }
+                var a = Math.min(due, rem);
+                rem -= a;
+                if (a > 0) { setRow($tr, true); writeAmt($tr.find('.pi-amount'), a); } else { setRow($tr, false); }
+            });
+        } else if (A > 0) {
+            $dataRows().each(function () {
+                var $tr = $(this);
+                if (!$tr.find('.pi-check').prop('checked')) { return; }
+                var a = Math.min(parseInt($tr.data('due'), 10), rem);
+                rem -= a;
+                writeAmt($tr.find('.pi-amount'), a);
+            });
+        }
+    }
+
+    // Auto Link allocates by itself, so manual ticking / editing is locked while it is on
+    function lockForAuto() {
+        var on = autoOn();
+        $('#pi_check_all, .pi-check').prop('disabled', on);
+        $('.pi-amount').prop('readonly', on);
+        $('#pi_rows').toggleClass('pi-locked', on);
+    }
+
+    function recalc() {
+        var A = enteredAmt(), amountMode = HAS_AMOUNT && A > 0, ok = true, alloc = 0;
+        lastErr = '';
+        $dataRows().each(function () {
+            var $tr = $(this), $in = $tr.find('.pi-amount');
+            var due0 = parseInt($tr.data('due'), 10);
+            if (!$tr.find('.pi-check').prop('checked')) {
+                $in.closest('td').removeClass('has-error');
+                $tr.find('.pi-bal').text(fmt(due0)).addClass('text-muted');   // nothing paid on this row
+                return;
+            }
+            var m = readAmt($in), due = due0;
+            // balance left on this row after the amount entered on it
+            $tr.find('.pi-bal').text(fmt(due - m)).removeClass('text-muted');
+            // with an amount a ticked row may get 0 (amount used up); without one a row needs a positive amount
+            var bad = m > due || (amountMode ? m < 0 : m <= 0);
+            $in.closest('td').toggleClass('has-error', bad);
+            if (bad) { ok = false; lastErr = L.pi_err_no_rows; }
+            alloc += m;
+        });
+
+        var total = alloc, unused = 0;
+        if (HAS_AMOUNT) {
+            var negative = A < 0, over = amountMode && alloc > A;
+            $('#pi_amount_group').toggleClass('has-error', negative || over);
+            if (negative) { ok = false; lastErr = L.pi_err_amount; }
+            if (over) { ok = false; lastErr = L.pi_err_alloc_exceeds; }
+            if (amountMode) {
+                total = A;
+                unused = Math.max(A - alloc, 0);
+            } else if (autoOn()) {
+                ok = false; lastErr = L.pi_err_amount;   // Auto Link needs an amount
+            }
+        }
+        if (!amountMode) {
+            if (alloc <= 0) { ok = false; if (!lastErr) { lastErr = L.pi_err_no_rows; } }
+        }
+
+        $('#pi_total_payment').text(fmt(total));
+        $('#pi_allocated').text(fmt(alloc));
+        $('#pi_unused').text(fmt(unused));
+        $('#pi_alloc_info').toggle(amountMode);
+        $('#pi_submit').prop('disabled', !ok);
+        return ok;
+    }
+
+    function refresh() { redistribute(); recalc(); }
+
+    $form.on('change', '.pi-check', function () { setRow($(this).closest('tr'), this.checked); refresh(); });
+    $form.on('change', '#pi_check_all', function () {
+        var on = this.checked;
+        // only the rows the filters currently show
+        $('#pi_rows tr[data-due]:not(.pi-hide)').each(function () { setRow($(this), on); });
+        refresh();
+    });
+    $form.on('input change', '.pi-amount', recalc);
+    // clicking the (disabled) amount cell ticks the row
+    $form.on('click', 'tr[data-due] td.pi-amt-cell', function () {
+        if (autoOn()) { return; }
+        var $tr = $(this).closest('tr');
+        if (!$tr.find('.pi-check').prop('checked')) { setRow($tr, true); refresh(); $tr.find('.pi-amount').focus().select(); }
+    });
+
+    // search / type filter: update the table live; Auto Link follows what is shown
+    $search.on('input', function () { applyFilter(); refresh(); });
+    $search.on('keydown', function (e) { if (e.which === 13) { e.preventDefault(); } });
+    $type.on('change', function () { applyFilter(); refresh(); });
+
+    if (HAS_AMOUNT) {
+        $amt.on('input change', refresh);
+        $auto.on('change', function () { lockForAuto(); refresh(); });
+    }
+
+    // ---- payment history (party level): view + print ----
+    var histData = null;
+
+    function histTable(d) {
+        var h = '', money = function (n) { return fmt(toMinor(n)); };
+        if (!d.payments.length && !d.links.length) {
+            return '<p class="text-muted text-center">' + esc(L.ph_no_rows) + '</p>';
+        }
+        if (d.payments.length) {
+            h += '<h5 class="pi-h">' + esc(L.ph_payments_title) + '</h5>' +
+                '<table class="table table-bordered table-condensed pi-hist"><thead><tr>' +
+                '<th>' + esc(L.date) + '</th><th>' + esc(L.ph_payment_ref) + '</th><th>' + esc(L.ph_method) + '</th>' +
+                '<th class="num">' + esc(L.ph_received) + '</th><th>' + esc(L.ph_linked_to) + '</th><th>' + esc(L.ref_no) + '</th>' +
+                '<th class="num">' + esc(L.ph_linked_amount) + '</th><th>' + esc(L.ph_note) + '</th></tr></thead><tbody>';
+            $.each(d.payments, function (i, p) {
+                var cells = [];
+                $.each(p.lines, function (j, l) {
+                    cells.push('<td>' + esc(l.type_label) + '</td><td>' + esc(l.ref_no) + '</td><td class="num">' + money(l.amount) + '</td>');
+                });
+                if (p.unused > 0) {
+                    cells.push('<td colspan="2"><em>' + esc(L.ph_unused_row) + '</em></td><td class="num">' + money(p.unused) + '</td>');
+                }
+                if (!cells.length) { cells.push('<td colspan="3"></td>'); }
+                var n = cells.length;
+                h += '<tr><td rowspan="' + n + '">' + esc(p.date_display) + '</td>' +
+                    '<td rowspan="' + n + '">' + esc(p.payment_ref_no) + '</td>' +
+                    '<td rowspan="' + n + '">' + esc(p.method) + '</td>' +
+                    '<td rowspan="' + n + '" class="num">' + money(p.amount) + '</td>' + cells[0] +
+                    '<td rowspan="' + n + '">' + esc(p.note) + '</td></tr>';
+                for (var k = 1; k < n; k++) { h += '<tr>' + cells[k] + '</tr>'; }
+            });
+            h += '</tbody><tfoot>' +
+                '<tr><th colspan="3" class="num">' + esc(L.total) + '</th><th class="num">' + money(d.totals.received) + '</th>' +
+                '<th colspan="2"></th><th class="num">' + money(d.totals.applied) + '</th><th></th></tr>' +
+                '<tr><th colspan="3" class="num">' + esc(L.ph_unused_row) + '</th><th class="num">' + money(d.totals.unused) + '</th>' +
+                '<th colspan="4"></th></tr></tfoot></table>';
+        }
+        if (d.links.length) {
+            var lt = 0;
+            h += '<h5 class="pi-h">' + esc(L.ph_links_title) + '</h5>' +
+                '<table class="table table-bordered table-condensed pi-hist"><thead><tr>' +
+                '<th>' + esc(L.date) + '</th><th>' + esc(L.ph_bill) + '</th><th>' + esc(L.ref_no) + '</th>' +
+                '<th>' + esc(L.ph_linked_to) + '</th><th>' + esc(L.ref_no) + '</th><th class="num">' + esc(L.ph_linked_amount) + '</th></tr></thead><tbody>';
+            $.each(d.links, function (i, l) {
+                lt += toMinor(l.amount);
+                h += '<tr><td>' + esc(l.date_display) + '</td><td>' + esc(l.bill.type_label) + '</td><td>' + esc(l.bill.ref_no) + '</td>' +
+                    '<td>' + esc(l.linked_to.type_label) + '</td><td>' + esc(l.linked_to.ref_no) + '</td><td class="num">' + fmt(toMinor(l.amount)) + '</td></tr>';
+            });
+            h += '</tbody><tfoot><tr><th colspan="5" class="num">' + esc(L.total) + '</th><th class="num">' + fmt(lt) + '</th></tr></tfoot></table>';
+        }
+        return h;
+    }
+
+    function printHistory() {
+        if (!histData) { return; }
+        var title = esc(L.ph_title) + ' - ' + esc(histData.contact_name);
+        var css = 'body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:16px}' +
+            'h3{margin:0 0 4px}h5{margin:14px 0 6px;font-size:13px}p{margin:0 0 10px}' +
+            'table{width:100%;border-collapse:collapse;margin-bottom:14px}' +
+            'th,td{border:1px solid #444;padding:4px 6px;vertical-align:top;text-align:left}' +
+            'th{background:#eee}.num{text-align:right;white-space:nowrap}tr{page-break-inside:avoid}';
+        var doc = '<!doctype html><html><head><meta charset="utf-8"><title>' + title + '</title><style>' + css + '</style></head><body>' +
+            '<h3>' + title + '</h3><p>' + esc(L.ph_printed_on) + ': ' + esc(new Date().toLocaleString()) + '</p>' + histTable(histData) + '</body></html>';
+        var $f = $('<iframe style="position:fixed;right:0;bottom:0;width:0;height:0;border:0" aria-hidden="true"></iframe>').appendTo('body');
+        var w = $f[0].contentWindow;
+        w.document.open(); w.document.write(doc); w.document.close();
+        setTimeout(function () {
+            try { w.focus(); w.print(); } finally { setTimeout(function () { $f.remove(); }, 1500); }
+        }, 250);
+    }
+
+    $('#pi_contact_id').on('change', function () {
+        histData = null;
+        $('#pi_history_btn').prop('disabled', !$(this).val());
+    });
+    $('#pi_history_btn').on('click', function () {
+        var id = $('#pi_contact_id').val();
+        if (!id) { toastr.error(L.pi_err_party); return; }
+        var $b = $(this).prop('disabled', true);
+        $.getJSON('{{ $urls['history'] ?? '' }}', { contact_id: id })
+            .done(function (d) {
+                if (!d.success) { toastr.error(d.msg); return; }
+                histData = d;
+                $('#pi_hist_title').text(L.ph_title + ' - ' + d.contact_name);
+                $('#pi_hist_body').html(histTable(d));
+                $form.addClass('pi-history-mode');
+            })
+            .fail(function () { toastr.error(L.ph_load_failed); })
+            .always(function () { $b.prop('disabled', !$('#pi_contact_id').val()); });
+    });
+    $('#pi_hist_back').on('click', function () { $form.removeClass('pi-history-mode'); });
+    $('#pi_hist_print').on('click', printHistory);
+
+    $form.on('submit', function (e) {
+        e.preventDefault();
+        if (!$('#pi_contact_id').val()) { toastr.error(L.pi_err_party); return; }
+        if (!recalc()) { toastr.error(lastErr || L.pi_err_no_rows); return; }
+        var $btn = $('#pi_submit').prop('disabled', true);
+        $.ajax({ method: 'POST', url: $form.attr('action'), dataType: 'json', data: $form.serialize() })
+            .done(function (r) {
+                if (r.success) {
+                    toastr.success(r.msg);
+                    $modal.modal('hide');
+                    if (typeof sell_table !== 'undefined' && sell_table.ajax) { sell_table.ajax.reload(); }
+                    if (typeof purchase_table !== 'undefined' && purchase_table.ajax) { purchase_table.ajax.reload(); }
+                } else {
+                    toastr.error(r.msg);
+                    $btn.prop('disabled', false);
+                }
+            })
+            .fail(function () { toastr.error(LANG.something_went_wrong); $btn.prop('disabled', false); });
+    });
+
+    recalc();
+})();
+</script>

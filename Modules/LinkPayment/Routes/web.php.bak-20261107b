@@ -1,0 +1,33 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use Modules\LinkPayment\Http\Controllers\InstallController;
+use Modules\LinkPayment\Http\Controllers\LinkPaymentController;
+
+Route::middleware(['web', 'setData', 'auth', 'SetSessionData', 'language', 'timezone', 'AdminSidebarMenu', 'CheckUserLogin'])
+    ->prefix('link-payment')
+    ->group(function () {
+        Route::get('linkable', [LinkPaymentController::class, 'linkable']);
+
+        // Payment In: receive one payment from a party and apply it to selected invoices
+        Route::get('payment-in', [LinkPaymentController::class, 'paymentIn'])->name('linkpayment.payment_in');
+        Route::get('payment-in/contacts', [LinkPaymentController::class, 'paymentInContacts']);
+        Route::get('payment-in/invoices', [LinkPaymentController::class, 'paymentInInvoices']);
+        Route::post('payment-in', [LinkPaymentController::class, 'storePaymentIn']);
+        Route::get('payment-in/list', [LinkPaymentController::class, 'paymentInList'])->name('linkpayment.payment_in_list');
+        Route::get('payment-in/{id}/edit', [LinkPaymentController::class, 'paymentInEdit'])->whereNumber('id');
+        Route::put('payment-in/{id}', [LinkPaymentController::class, 'updatePaymentIn'])->whereNumber('id');
+
+        // Payment Out: make one payment to a party and apply it to selected purchases
+        Route::get('payment-out', [LinkPaymentController::class, 'paymentOut'])->name('linkpayment.payment_out');
+        Route::get('payment-out/contacts', [LinkPaymentController::class, 'paymentOutContacts']);
+        Route::get('payment-out/invoices', [LinkPaymentController::class, 'paymentOutInvoices']);
+        Route::post('payment-out', [LinkPaymentController::class, 'storePaymentOut']);
+        Route::get('payment-out/list', [LinkPaymentController::class, 'paymentOutList'])->name('linkpayment.payment_out_list');
+        Route::get('payment-out/{id}/edit', [LinkPaymentController::class, 'paymentOutEdit'])->whereNumber('id');
+        Route::put('payment-out/{id}', [LinkPaymentController::class, 'updatePaymentOut'])->whereNumber('id');
+
+        Route::get('install', [InstallController::class, 'index']);
+        Route::get('install/update', [InstallController::class, 'update']);
+        Route::get('install/uninstall', [InstallController::class, 'uninstall']);
+    });
