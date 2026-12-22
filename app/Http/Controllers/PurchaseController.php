@@ -101,6 +101,9 @@ class PurchaseController extends Controller
                 $purchases->where('transactions.created_by', request()->session()->get('user.id'));
             }
 
+            // advanced column filters (Excel-like)
+            \App\Utils\AdvancedFilterUtil::apply($purchases, 'purchase');
+
             return Datatables::of($purchases)
                 ->addColumn('action', function ($row) {
                     $html = '<div class="btn-group">

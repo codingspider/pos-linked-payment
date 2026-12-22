@@ -190,6 +190,9 @@ class ProductController extends Controller
                 $products->where('products.repair_model_id', request()->get('repair_model_id'));
             }
 
+            // advanced column filters (Excel-like)
+            \App\Utils\AdvancedFilterUtil::apply($products, 'product');
+
             return Datatables::of($products)
                 ->addColumn(
                     'product_locations',

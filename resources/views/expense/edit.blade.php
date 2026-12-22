@@ -32,18 +32,7 @@
             {!! Form::text('payment_to', $expense->payment_to, ['class' => 'form-control', 'placeholder' => __('expense.payment_to')]); !!}
           </div>
         </div>
-        <div class="col-sm-4">
-          <div class="form-group">
-            {!! Form::label('expense_category_id', __('expense.expense_category').':') !!}
-            {!! Form::select('expense_category_id', $expense_categories, $expense->expense_category_id, ['class' => 'form-control select2', 'placeholder' => __('messages.please_select')]); !!}
-          </div>
-        </div>
-        <div class="col-sm-4">
-            <div class="form-group">
-                {!! Form::label('expense_sub_category_id', __('product.sub_category')  . ':') !!}
-                  {!! Form::select('expense_sub_category_id', $sub_categories, $expense->expense_sub_category_id, ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2']); !!}
-            </div>
-        </div>
+        {{-- Expense category / sub category moved to the expense rows below --}}
         <div class="col-sm-4">
           <div class="form-group">
             {!! Form::label('ref_no', __('purchase.ref_no').':*') !!}
@@ -116,7 +105,8 @@
       </div>
     </div>
   </div> <!--box end-->
-  @include('expense.recur_expense_form_part')
+  @include('expense.partials.expense_lines')
+	@include('expense.recur_expense_form_part')
   <div class="col-sm-12 text-center">
     <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white tw-dw-btn-lg">@lang('messages.update')</button>
   </div>

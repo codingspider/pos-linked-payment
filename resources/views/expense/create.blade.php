@@ -43,18 +43,7 @@
 					</div>
 				</div>
 
-				<div class="col-sm-4">
-					<div class="form-group">
-						{!! Form::label('expense_category_id', __('expense.expense_category').':') !!}
-						{!! Form::select('expense_category_id', $expense_categories, null, ['class' => 'form-control select2', 'placeholder' => __('messages.please_select')]); !!}
-					</div>
-				</div>
-				<div class="col-md-4">
-					<div class="form-group">
-			            {!! Form::label('expense_sub_category_id', __('product.sub_category') . ':') !!}
-			              {!! Form::select('expense_sub_category_id', [],  null, ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2']); !!}
-			          </div>
-				</div>
+				{{-- Expense category / sub category moved to the expense rows below --}}
 				<div class="col-sm-4">
 					<div class="form-group">
 						{!! Form::label('ref_no', __('purchase.ref_no').':') !!}
@@ -133,6 +122,7 @@
 			</div>
 		</div>
 	</div> <!--box end-->
+	@include('expense.partials.expense_lines')
 	@include('expense.recur_expense_form_part')
 	@component('components.widget', ['class' => 'box-solid', 'id' => "payment_rows_div", 'title' => __('purchase.add_payment')])
 	<div class="payment_row">

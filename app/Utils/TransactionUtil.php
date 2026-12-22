@@ -3147,9 +3147,19 @@ class TransactionUtil extends Util
         $filters = [],
         $type = 'by_category'
     ) {
-        $query = Transaction::leftjoin('expense_categories AS ec', 'transactions.expense_category_id', '=', 'ec.id')
+        // expense rows: each row counts under its own category (expenses without rows under their own)
+        $xc_split = \App\Utils\ExpenseLineUtil::categorySplitSql();
+        $xc_amt = $xc_split ? 'xc.amt' : 'final_total';
+        if ($xc_split) {
+            $query = Transaction::join(DB::raw($xc_split.' AS xc'), 'xc.transaction_id', '=', 'transactions.id')
+                            ->leftjoin('expense_categories AS ec', 'xc.cat_id', '=', 'ec.id')
+                            ->where('transactions.business_id', $business_id)
+                            ->whereIn('transactions.type', ['expense', 'expense_refund']);
+        } else {
+            $query = Transaction::leftjoin('expense_categories AS ec', 'transactions.expense_category_id', '=', 'ec.id')
                             ->where('transactions.business_id', $business_id)
                             ->whereIn('type', ['expense', 'expense_refund']);
+        }
         // ->where('payment_status', 'paid');
 
 
@@ -3184,14 +3194,14 @@ class TransactionUtil extends Util
         //Check tht type of report and return data accordingly
         if ($type == 'by_category') {
             $expenses = $query->select(
-                DB::raw("SUM( IF(transactions.type='expense_refund', -1 * final_total, final_total) ) as total_expense"),
+                DB::raw("SUM( IF(transactions.type='expense_refund', -1 * {$xc_amt}, {$xc_amt}) ) as total_expense"),
                 'ec.name as category'
             )
-                        ->groupBy('expense_category_id')
+                        ->groupBy($xc_split ? 'xc.cat_id' : 'expense_category_id')
                         ->get();
         } elseif ($type == 'total') {
             $expenses = $query->select(
-                DB::raw("SUM( IF(transactions.type='expense_refund', -1 * final_total, final_total) ) as total_expense")
+                DB::raw("SUM( IF(transactions.type='expense_refund', -1 * {$xc_amt}, {$xc_amt}) ) as total_expense")
             )
                         ->first();
         }
@@ -6074,9 +6084,17 @@ class TransactionUtil extends Util
         $data['total_expense'] = $transaction_totals['total_expense'];
 
         //Expense breakdown by category
+        // expense rows: each row counts under its own category
+        $xc_split = \App\Utils\ExpenseLineUtil::categorySplitSql();
+        $xc_amt = $xc_split ? 'xc.amt' : 'final_total';
         $expense_by_category_query = Transaction::where('transactions.business_id', $business_id)
-            ->whereIn('transactions.type', ['expense', 'expense_refund'])
-            ->leftJoin('expense_categories as ec', 'transactions.expense_category_id', '=', 'ec.id');
+            ->whereIn('transactions.type', ['expense', 'expense_refund']);
+        if ($xc_split) {
+            $expense_by_category_query->join(DB::raw($xc_split.' AS xc'), 'xc.transaction_id', '=', 'transactions.id')
+                ->leftJoin('expense_categories as ec', 'xc.cat_id', '=', 'ec.id');
+        } else {
+            $expense_by_category_query->leftJoin('expense_categories as ec', 'transactions.expense_category_id', '=', 'ec.id');
+        }
 
         if (! empty($start_date) && ! empty($end_date)) {
             $expense_by_category_query->whereDate('transactions.transaction_date', '>=', $start_date)
@@ -6095,9 +6113,9 @@ class TransactionUtil extends Util
         $data['expenses_by_category'] = $expense_by_category_query
             ->select(
                 DB::raw("COALESCE(ec.name, '" . __('lang_v1.uncategorized') . "') as category_name"),
-                DB::raw("SUM(IF(transactions.type='expense', final_total, 0)) - SUM(IF(transactions.type='expense_refund', final_total, 0)) as category_total")
+                DB::raw("SUM(IF(transactions.type='expense', {$xc_amt}, 0)) - SUM(IF(transactions.type='expense_refund', {$xc_amt}, 0)) as category_total")
             )
-            ->groupBy('transactions.expense_category_id')
+            ->groupBy($xc_split ? 'xc.cat_id' : 'transactions.expense_category_id')
             ->havingRaw('category_total != 0')
             ->orderBy('category_total', 'desc')
             ->get();

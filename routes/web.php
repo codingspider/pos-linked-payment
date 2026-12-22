@@ -411,6 +411,17 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('backup/{id}/delete', [BackUpController::class, 'delete'])->name('delete_backup');
     Route::resource('backup', BackUpController::class)->only('index', 'create', 'store');
 
+    // previous sale / purchase history of an item (shown under the price box)
+    Route::get('item-history', [\App\Http\Controllers\ItemHistoryController::class, 'index']);
+
+    // Recycle Bin (admin only)
+    Route::get('recycle-bin', [\App\Http\Controllers\RecycleBinController::class, 'index'])->name('recycle_bin.index');
+    Route::get('recycle-bin/{id}', [\App\Http\Controllers\RecycleBinController::class, 'show'])->whereNumber('id');
+    Route::post('recycle-bin/{id}/restore', [\App\Http\Controllers\RecycleBinController::class, 'restore'])->whereNumber('id');
+    // runs "php artisan migrate --force" from the browser (business admin only)
+    Route::get('run-migrate', [\App\Http\Controllers\RunMigrateController::class, 'index'])->name('run_migrate');
+    Route::delete('recycle-bin/{id}', [\App\Http\Controllers\RecycleBinController::class, 'destroy'])->whereNumber('id');
+
     Route::get('selling-price-group/activate-deactivate/{id}', [SellingPriceGroupController::class, 'activateDeactivate']);
     Route::get('update-product-price', [SellingPriceGroupController::class, 'updateProductPrice'])->name('update-product-price');
     Route::get('export-product-price', [SellingPriceGroupController::class, 'export']);

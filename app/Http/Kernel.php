@@ -35,6 +35,11 @@ class Kernel extends HttpKernel
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             \App\Http\Middleware\VerifyCsrfToken::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            // keeps a copy of deleted sales, purchases, returns, expenses, products and contacts (Recycle Bin)
+            \App\Http\Middleware\RecycleBinCapture::class,
+            // previous sale / purchase history under the price box (add / edit sale, POS, purchase)
+            \App\Http\Middleware\InjectItemHistory::class,
+            \App\Http\Middleware\InjectAdvancedFilter::class,
         ],
 
         'api' => [

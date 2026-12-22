@@ -130,6 +130,7 @@ class SellController extends Controller
                 'zatca_status' => request()->input('zatca_status'),
                 'rewards_only' => request()->input('rewards_only'),
                 'commission_agent' => request()->input('commission_agent'),
+                'adv_filter' => request()->input('adv_filter'),
             ];
             $cache_key = 'sell_list_count_' . md5(json_encode($cache_key_params));
 
@@ -138,6 +139,8 @@ class SellController extends Controller
                 $count_query = $this->transactionUtil->getListSells($business_id, $sale_type, true);
                 // Apply same filters (count-safe)
                 $this->applySellListFilters($count_query, $business_id, $sale_type, true);
+                // advanced column filters (Excel-like)
+                \App\Utils\AdvancedFilterUtil::apply($count_query, 'sell');
                 // IMPORTANT: do NOT groupBy here; just count distinct ids
                 return $count_query->distinct('transactions.id')->count('transactions.id');
             });
@@ -217,6 +220,9 @@ class SellController extends Controller
 
             // Expose shipment-only flag to table rendering
             $only_shipments = request()->only_shipments == 'true' ? true : false;
+
+            // advanced column filters (Excel-like)
+            \App\Utils\AdvancedFilterUtil::apply($sells, 'sell');
 
             $datatable = Datatables::of($sells)
                 ->addColumn(

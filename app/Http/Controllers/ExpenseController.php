@@ -138,7 +138,16 @@ class ExpenseController extends Controller
             if (request()->has('expense_category_id')) {
                 $expense_category_id = request()->get('expense_category_id');
                 if (! empty($expense_category_id)) {
-                    $expenses->where('transactions.expense_category_id', $expense_category_id);
+                    // an expense with rows matches when any of its rows has this category
+                    $expenses->where(function ($q) use ($expense_category_id) {
+                        $q->where('transactions.expense_category_id', $expense_category_id);
+                        if (\App\Utils\ExpenseLineUtil::ready()) {
+                            $q->orWhereExists(function ($e) use ($expense_category_id) {
+                                $e->select(DB::raw(1))->from('expense_lines')->whereColumn('expense_lines.transaction_id', 'transactions.id')
+                                    ->where('expense_lines.expense_category_id', $expense_category_id);
+                            });
+                        }
+                    });
                 }
             }
 
@@ -146,7 +155,15 @@ class ExpenseController extends Controller
             if (request()->has('expense_sub_category_id')) {
                 $expense_sub_category_id = request()->get('expense_sub_category_id');
                 if (! empty($expense_sub_category_id)) {
-                    $expenses->where('transactions.expense_sub_category_id', $expense_sub_category_id);
+                    $expenses->where(function ($q) use ($expense_sub_category_id) {
+                        $q->where('transactions.expense_sub_category_id', $expense_sub_category_id);
+                        if (\App\Utils\ExpenseLineUtil::ready()) {
+                            $q->orWhereExists(function ($e) use ($expense_sub_category_id) {
+                                $e->select(DB::raw(1))->from('expense_lines')->whereColumn('expense_lines.transaction_id', 'transactions.id')
+                                    ->where('expense_lines.expense_sub_category_id', $expense_sub_category_id);
+                            });
+                        }
+                    });
                 }
             }
 
@@ -179,6 +196,9 @@ class ExpenseController extends Controller
                         ->orWhere('transactions.expense_for', $user_id);
                 });
             }
+
+            // advanced column filters (Excel-like)
+            \App\Utils\AdvancedFilterUtil::apply($expenses, 'expense');
 
             return Datatables::of($expenses)
                 ->addColumn(
@@ -241,6 +261,16 @@ class ExpenseController extends Controller
                 })
                 ->addColumn('edit_count', function ($row) {
                     return $this->transactionUtil->editCount($row->id);
+                })
+                ->editColumn('category', function ($row) {
+                    // an expense with rows of several categories lists them all
+                    if (! \App\Utils\ExpenseLineUtil::ready()) {
+                        return $row->category;
+                    }
+                    $names = DB::table('expense_lines AS el')->leftJoin('expense_categories AS c', 'c.id', '=', 'el.expense_category_id')
+                        ->where('el.transaction_id', $row->id)->orderBy('el.id')->pluck('c.name')->filter()->unique()->values()->all();
+
+                    return ! empty($names) ? e(implode(', ', $names)) : $row->category;
                 })
                 ->addColumn('payment_due', function ($row) {
                     $due = $row->final_total - $row->amount_paid;
@@ -392,9 +422,17 @@ class ExpenseController extends Controller
 
             $user_id = $request->session()->get('user.id');
 
+            // expense rows (category / sub category, description, qty x rate): they give the total and the category
+            \App\Utils\ExpenseLineUtil::ready(true);
+            $el_util = new \App\Utils\ExpenseLineUtil();
+            $el_rows = $el_util->prepare($request, $this->transactionUtil);
+
             DB::beginTransaction();
 
             $expense = $this->transactionUtil->createExpense($request, $business_id, $user_id);
+            if (! is_null($el_rows)) {
+                $el_util->save($expense->id, $el_rows);
+            }
 
             if (request()->ajax()) {
                 $payments = ! empty($request->input('payment')) ? $request->input('payment') : [];
@@ -416,7 +454,8 @@ class ExpenseController extends Controller
             \Log::emergency('File:'.$e->getFile().'Line:'.$e->getLine().'Message:'.$e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                // a problem in the expense rows is shown as it is
+                'msg' => $e->getCode() == 4221 ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
@@ -482,8 +521,15 @@ class ExpenseController extends Controller
                 ->toArray();
         }
 
+        // expense rows, and the sub categories of every category used in them
+        $el_rows = (new \App\Utils\ExpenseLineUtil())->rowsFor($expense);
+        $el_subs = [];
+        foreach (array_unique(array_filter(array_column($el_rows, 'expense_category_id'))) as $cat_id) {
+            $el_subs[$cat_id] = ExpenseCategory::where('business_id', $business_id)->where('parent_id', $cat_id)->pluck('name', 'id')->toArray();
+        }
+
         return view('expense.edit')
-            ->with(compact('expense', 'expense_categories', 'business_locations', 'users', 'taxes', 'contacts', 'sub_categories'));
+            ->with(compact('expense', 'expense_categories', 'business_locations', 'users', 'taxes', 'contacts', 'sub_categories', 'el_rows', 'el_subs'));
     }
 
     /**
@@ -512,7 +558,14 @@ class ExpenseController extends Controller
                 return $this->moduleUtil->expiredResponse(action([\App\Http\Controllers\ExpenseController::class, 'index']));
             }
 
+            \App\Utils\ExpenseLineUtil::ready(true);
+            $el_util = new \App\Utils\ExpenseLineUtil();
+            $el_rows = $el_util->prepare($request, $this->transactionUtil);
+
             $expense = $this->transactionUtil->updateExpense($request, $id, $business_id);
+            if (! is_null($el_rows)) {
+                $el_util->save($expense->id, $el_rows);
+            }
 
             $this->transactionUtil->activityLog($expense, 'edited');
 
@@ -525,7 +578,7 @@ class ExpenseController extends Controller
             \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
 
             $output = ['success' => 0,
-                'msg' => __('messages.something_went_wrong'),
+                'msg' => $e->getCode() == 4221 ? $e->getMessage() : __('messages.something_went_wrong'),
             ];
         }
 
