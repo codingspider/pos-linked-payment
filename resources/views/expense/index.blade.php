@@ -73,7 +73,9 @@
             @endcomponent
         </div>
     </div>
-    <div class="row">
+    {{-- Category / Items view (like the category & items screens), the full list stays in "All expenses" --}}
+    @include('expense.partials.board')
+    <div class="row" id="exb_pane_all" style="display:none">
         <div class="col-md-12">
             @component('components.widget', ['class' => 'box-primary', 'title' => __('expense.all_expenses')])
                 @can('expense.add')
@@ -158,4 +160,5 @@
 @stop
 @section('javascript')
  <script src="{{ asset('js/payment.js?v=' . $asset_v) }}"></script>
+ <script src="{{ asset('js/expense_board.js?v=' . $asset_v) }}"></script>
 @endsection

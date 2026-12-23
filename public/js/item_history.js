@@ -64,10 +64,10 @@
                 return;
             }
             h += '<table style="width:100%;border-collapse:collapse"><thead><tr>' + th(L.sl) + th(L.no) + th(L.date) +
-                (isSell ? '' : th(L.item) + th(L.supplier)) + th(L.qty, true) + th(L.rate, true) + '</tr></thead><tbody>';
+                (isSell ? '' : th(L.supplier)) + th(L.qty, true) + th(L.rate, true) + '</tr></thead><tbody>';
             $.each(d.rows, function (i, r) {
                 h += '<tr>' + td(i + 1) + td(esc(r.no) + ' <span style="color:#94a3b8">#' + esc(r.id) + '</span>') + td(esc(r.date)) +
-                    (isSell ? '' : td(esc(r.item)) + td(esc(r.supplier))) + td(esc(r.qty), true) + td('<b>' + esc(r.rate) + '</b>', true) + '</tr>';
+                    (isSell ? '' : td(esc(r.supplier))) + td(esc(r.qty), true) + td('<b>' + esc(r.rate) + '</b>', true) + '</tr>';
             });
             h += '</tbody></table>';
         }

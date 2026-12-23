@@ -73,8 +73,8 @@
 				</div>
 				<div class="col-sm-4">
 					<div class="form-group">
-						{!! Form::label('contact_id', __('lang_v1.expense_for_contact').':') !!} 
-						{!! Form::select('contact_id', $contacts, null, ['class' => 'form-control select2', 'placeholder' => __('messages.please_select')]); !!}
+						{!! Form::label('contact_id', __('lang_v1.expense_for_contact').':*') !!} 
+						{!! Form::select('contact_id', $contacts, null, ['class' => 'form-control select2', 'placeholder' => __('messages.please_select'), 'required']) ; !!}
 					</div>
 				</div>
 				<div class="clearfix"></div>

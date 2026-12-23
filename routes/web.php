@@ -420,6 +420,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('recycle-bin/{id}/restore', [\App\Http\Controllers\RecycleBinController::class, 'restore'])->whereNumber('id');
     // runs "php artisan migrate --force" from the browser (business admin only)
     Route::get('run-migrate', [\App\Http\Controllers\RunMigrateController::class, 'index'])->name('run_migrate');
+    // expense list: Category / Items view
+    Route::get('expense-board/groups', [\App\Http\Controllers\ExpenseBoardController::class, 'groups']);
+    Route::get('expense-board/rows', [\App\Http\Controllers\ExpenseBoardController::class, 'rows']);
     Route::delete('recycle-bin/{id}', [\App\Http\Controllers\RecycleBinController::class, 'destroy'])->whereNumber('id');
 
     Route::get('selling-price-group/activate-deactivate/{id}', [SellingPriceGroupController::class, 'activateDeactivate']);

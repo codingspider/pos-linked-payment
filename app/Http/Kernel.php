@@ -40,6 +40,7 @@ class Kernel extends HttpKernel
             // previous sale / purchase history under the price box (add / edit sale, POS, purchase)
             \App\Http\Middleware\InjectItemHistory::class,
             \App\Http\Middleware\InjectAdvancedFilter::class,
+            \App\Http\Middleware\InjectActiveRow::class,
         ],
 
         'api' => [

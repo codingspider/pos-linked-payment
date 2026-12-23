@@ -423,6 +423,11 @@ class ExpenseController extends Controller
             $user_id = $request->session()->get('user.id');
 
             // expense rows (category / sub category, description, qty x rate): they give the total and the category
+            // Expense for contact is required
+            if (empty($request->input('contact_id'))) {
+                throw new \Exception(__('lang_v1.el_err_contact'), 4221);
+            }
+
             \App\Utils\ExpenseLineUtil::ready(true);
             $el_util = new \App\Utils\ExpenseLineUtil();
             $el_rows = $el_util->prepare($request, $this->transactionUtil);
@@ -556,6 +561,11 @@ class ExpenseController extends Controller
             //Check if subscribed or not
             if (!$this->moduleUtil->isSubscribed($business_id)) {
                 return $this->moduleUtil->expiredResponse(action([\App\Http\Controllers\ExpenseController::class, 'index']));
+            }
+
+            // Expense for contact is required
+            if (empty($request->input('contact_id'))) {
+                throw new \Exception(__('lang_v1.el_err_contact'), 4221);
             }
 
             \App\Utils\ExpenseLineUtil::ready(true);

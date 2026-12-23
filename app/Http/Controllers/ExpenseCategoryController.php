@@ -22,10 +22,20 @@ class ExpenseCategoryController extends Controller
         if (request()->ajax()) {
             $business_id = request()->session()->get('user.business_id');
 
-            $expense_category = ExpenseCategory::where('business_id', $business_id)
-                        ->select(['name', 'code', 'id', 'parent_id']);
+            // main category first, then its sub categories right under it
+            $expense_category = ExpenseCategory::leftJoin('expense_categories AS pc', 'pc.id', '=', 'expense_categories.parent_id')
+                        ->where('expense_categories.business_id', $business_id)
+                        ->select(['expense_categories.name', 'expense_categories.code', 'expense_categories.id', 'expense_categories.parent_id']);
+
+            $dir = strtolower(request()->input('order.0.dir', 'asc')) === 'desc' ? 'desc' : 'asc';
 
             return Datatables::of($expense_category)
+                ->order(function ($query) use ($dir) {
+                    $query->orderByRaw('COALESCE(pc.name, expense_categories.name) '.$dir)
+                        ->orderByRaw('COALESCE(pc.id, expense_categories.id) '.$dir)
+                        ->orderByRaw('IF(expense_categories.parent_id IS NULL OR expense_categories.parent_id = 0, 0, 1)')
+                        ->orderBy('expense_categories.name', 'asc');
+                })
                 ->addColumn(
                     'action',
                     '<button data-href="{{action(\'App\Http\Controllers\ExpenseCategoryController@edit\', [$id])}}" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary btn-modal" data-container=".expense_category_modal"><i class="glyphicon glyphicon-edit"></i>  @lang("messages.edit")</button>
